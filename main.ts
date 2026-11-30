@@ -73,13 +73,37 @@ const candidates: Candidate[] = [
   },
 ];
 
-// Pass 2 — challengers, judged after pass 1 (added in the second pass).
-const challengers: Candidate[] = [];
+// Pass 2 — three challengers, judged after pass 1. A challenger only
+// displaces the pass-1 winner on a strictly higher score.
+const challengers: Candidate[] = [
+  {
+    text: "Solana is a single ledger for the whole planet \u2014 send a payment and it's settled before you can put your phone away.",
+    scores: { real: 2, specific: 1, tight: 2, network: 2, plain: 2 },
+    pass: 2,
+  },
+  {
+    text: "On Solana, thousands of payments settle every second on one shared ledger \u2014 rush hour, without the rush.",
+    scores: { real: 2, specific: 2, tight: 2, network: 2, plain: 1 },
+    pass: 2,
+  },
+  {
+    text: "Solana lets the whole world pay on one ledger at once \u2014 a payment lands in under a second, every second, all day.",
+    scores: { real: 2, specific: 1, tight: 1, network: 2, plain: 2 },
+    pass: 2,
+  },
+];
 
 function pick(list: Candidate[]): Candidate {
   let best = list[0];
   for (const c of list.slice(1)) {
-    if (total(c.scores) > total(best.scores)) best = c;
+    // Strictly higher score wins; on a tie the shorter line wins (the
+    // leaderboard's own tie-break prefers the smaller text).
+    if (
+      total(c.scores) > total(best.scores) ||
+      (total(c.scores) === total(best.scores) && [...c.text].length < [...best.text].length)
+    ) {
+      best = c;
+    }
   }
   return best;
 }
@@ -126,6 +150,28 @@ if (BANNED.test(line)) {
   winner = pick(survivors);
   line = winner.text;
   console.log(`re-picked clean winner: ${total(winner.scores)}/30 (pass ${winner.pass})`);
+}
+
+// Fail-loud: the winner must name Solana itself (criterion 1 is the
+// gate — a line that could sell any chain loses). Re-pick from survivors
+// that do; if none survive, fail loudly.
+if (!/solana/i.test(line)) {
+  console.error("GATE FAIL: chosen line does not name Solana");
+  const named = [...candidates, ...challengers].filter((c) => /solana/i.test(c.text));
+  if (named.length === 0) {
+    console.error("GATE FAIL: no candidate names Solana");
+    process.exit(1);
+  }
+  winner = pick(named);
+  line = winner.text;
+  console.log(`re-picked Solana-named winner: ${total(winner.scores)}/30 (pass ${winner.pass})`);
+}
+
+// Jargon scan (criterion 5): warn, never fail — a flagged word is a
+// content warning, and content warnings never exit non-zero.
+const JARGON = /\b(TPS|finality|validator|shard|L1|mempool|consensus|throughput)\b/i;
+if (JARGON.test(line)) {
+  console.warn(`WARN: line uses crypto jargon: ${line.match(JARGON)?.[0]}`);
 }
 
 line = shrinkToFit(line, 200);
